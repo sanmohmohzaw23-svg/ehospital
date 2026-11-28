@@ -688,6 +688,31 @@ function bindFeedback(){
   };
 }
 
+/* ---- auto-punctuation & spoken punctuation commands ---- */
+function formatSpeech(txt,code){
+  let s=String(txt||"").trim();
+  if(!s)return"";
+  if(code==="my"){
+    s=s
+      .replace(/\s*(ပုဒ်မ|ပုဒ်ကြီး)\s*/g,"။ ")
+      .replace(/\s*(ပုဒ်ဖြတ်|ပုဒ်ကလေး)\s*/g,"၊ ")
+      .replace(/\s*(မေးခွန်းသင်္ကေတ)\s*/g,"? ")
+      .replace(/\s+/g," ").trim();
+    if(!/[။၊?!.]$/.test(s))s+="။";
+  }else{
+    s=s
+      .replace(/\b(full stop|period|point|нүкте)\b/gi,".")
+      .replace(/\b(comma|virgule|үтір)\b/gi,",")
+      .replace(/\b(question mark|point d'interrogation|сұрақ белгісі)\b/gi,"?")
+      .replace(/\b(exclamation mark|exclamation point|point d'exclamation|леп белгісі)\b/gi,"!")
+      .replace(/\s+([.,?!])/g,"$1")
+      .replace(/\s+/g," ").trim();
+    s=s.charAt(0).toUpperCase()+s.slice(1);
+    if(!/[.?!]$/.test(s))s+=".";
+  }
+  return s;
+}
+
 /* ---- live voice-to-text (interimResults = true) + real patient audio recorder ---- */
 async function toggleMic(targetId){
   if(activeMicTarget===targetId){stopMic();return;}
@@ -725,7 +750,7 @@ async function toggleMic(targetId){
       else interimChunk+=tr;
     }
     if(finalChunk){
-      baseText=(baseText+finalChunk.trim()+" ");
+      baseText=(baseText+formatSpeech(finalChunk,lang)+" ");
     }
     el.value=(baseText+interimChunk).trimStart();
     if(targetId==="f-sym")form.sym=el.value;
