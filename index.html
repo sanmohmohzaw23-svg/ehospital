@@ -188,8 +188,6 @@ textarea{min-height:86px;resize:vertical}
 @media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
 .btn{font:inherit;font-size:.88rem;font-weight:700;border:1.5px solid var(--teal);background:var(--panel);color:var(--teal);padding:8px 13px;border-radius:12px;cursor:pointer}
 .btn.pri{background:var(--teal);color:var(--bg)}.btn.full{width:100%}.btn.bad{border-color:var(--bad);color:var(--bad)}.btn.sm{padding:6px 10px;font-size:.82rem}
-.puncbar{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
-.puncbar button{min-width:34px;padding:4px 9px;font-size:.85rem}
 .audiobar{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 .chip{display:inline-block;border-radius:999px;padding:1px 10px;font-size:.76rem;font-weight:700;background:var(--tint);color:var(--teal)}
@@ -628,7 +626,7 @@ function loginCard(){
     <div class="row"><input id="login-q" placeholder="${T.loginp}"><button class="btn sm pri" id="login-btn" style="flex:none">${T.loginbtn}</button></div></div>`;
 }
 
-/* ---- patient: speak (with specific or random doctor selection + one-tap punctuation) ---- */
+/* ---- patient: speak (100% automatic punctuation & text formatting) ---- */
 function vSpeak(){const T=t();
   return loginCard()+`<div class="card">
   <label for="f-name">${T.name}</label><input id="f-name" value="${esc(form.name)}" autocomplete="off">
@@ -637,16 +635,8 @@ function vSpeak(){const T=t();
   <label for="f-allergy">${T.allergy}</label><input id="f-allergy" value="${esc(form.allergy)}">
   <label for="f-doc">${T.doc}</label><select id="f-doc">${docOptions(form.docId)}</select>
   <label for="f-sym">${T.sym}</label><textarea id="f-sym" lang="${lang}">${esc(form.sym)}</textarea>
-  <div class="puncbar">
-    <button type="button" class="btn sm" id="smp">${T.demo}</button>
-    <button type="button" class="btn sm" data-punc="." data-target="f-sym">.</button>
-    <button type="button" class="btn sm" data-punc="," data-target="f-sym">,</button>
-    <button type="button" class="btn sm" data-punc="?" data-target="f-sym">?</button>
-    <button type="button" class="btn sm" data-punc="။" data-target="f-sym">။</button>
-    <button type="button" class="btn sm" data-punc="၊" data-target="f-sym">၊</button>
-  </div>
   <div class="micwrap"><button class="mic ${activeMicTarget==="f-sym"?"on":""}" data-mic="f-sym" aria-label="${T.mic}">${MIC}</button>
-  <div><div id="mst">${activeMicTarget==="f-sym"?T.stop:T.mic}</div></div></div>
+  <div><div id="mst">${activeMicTarget==="f-sym"?T.stop:T.mic}</div><button class="btn sm" id="smp" style="margin-top:6px">${T.demo}</button></div></div>
   <button class="btn pri full" id="send">${T.submit}</button></div>`;
 }
 function bindSpeak(){
@@ -657,8 +647,9 @@ function bindSpeak(){
     if(!form.name.trim()||!form.sym.trim()){toast(t().need);return;}
     stopMic();
     await new Promise(res=>setTimeout(res,150));
+    const formattedSym=formatSpeech(form.sym,lang);
     let assigned;
-    try{assigned=await addCase({pid:me(),docId:form.docId,name:form.name.trim(),dob:form.age,phone:form.phone,allergy:form.allergy,symptoms:form.sym.trim(),audio:recordedAudioMap["f-sym"]||"",dxAudio:"",rxAudio:"",lang,ts:Date.now(),status:"waiting",dx:"",rx:"",claim:null});}
+    try{assigned=await addCase({pid:me(),docId:form.docId,name:form.name.trim(),dob:form.age,phone:form.phone,allergy:form.allergy,symptoms:formattedSym,audio:recordedAudioMap["f-sym"]||"",dxAudio:"",rxAudio:"",lang,ts:Date.now(),status:"waiting",dx:"",rx:"",claim:null});}
     catch(e){toast("DB: "+(e.message||e.code));return;}
     form.sym="";recordedAudioMap["f-sym"]="";
     toast(t().sent+" "+assigned.name);
@@ -696,7 +687,7 @@ function bindBook(){
   };
 }
 
-/* ---- patient: feedback (with microphone & voice recording) ---- */
+/* ---- patient: feedback (with automatic punctuation & voice recording) ---- */
 function vFeedback(){
   const T=t();
   return loginCard()+`<div class="card"><h3 style="margin:0 0 8px">${T.fbh}</h3>
@@ -707,13 +698,6 @@ function vFeedback(){
       <button type="button" class="mic sm ${activeMicTarget==="fb-txt"?"on":""}" data-mic="fb-txt" aria-label="${T.dictate}">${MIC}</button>
     </div>
     <textarea id="fb-txt" lang="${lang}">${esc(fbForm.comment)}</textarea>
-    <div class="puncbar">
-      <button type="button" class="btn sm" data-punc="." data-target="fb-txt">.</button>
-      <button type="button" class="btn sm" data-punc="," data-target="fb-txt">,</button>
-      <button type="button" class="btn sm" data-punc="?" data-target="fb-txt">?</button>
-      <button type="button" class="btn sm" data-punc="။" data-target="fb-txt">။</button>
-      <button type="button" class="btn sm" data-punc="၊" data-target="fb-txt">၊</button>
-    </div>
     <button class="btn pri full" id="fb-send" style="margin-top:10px">${T.sendfb}</button></div>`;
 }
 function bindFeedback(){
@@ -723,22 +707,23 @@ function bindFeedback(){
     stopMic();
     await new Promise(res=>setTimeout(res,150));
     try{
-      await addFeedback({rating:fbForm.rating,comment:fbForm.comment.trim(),audio:recordedAudioMap["fb-txt"]||""});
+      await addFeedback({rating:fbForm.rating,comment:formatSpeech(fbForm.comment,lang),audio:recordedAudioMap["fb-txt"]||""});
       fbForm.comment="";recordedAudioMap["fb-txt"]="";
       toast(t().fbsent);view();
     }catch(e){toast("DB: "+e.message);}
   };
 }
 
-/* ---- auto-punctuation & automatic question-mark detection ---- */
+/* ---- 100% Automatic Punctuation & Text Formatting (commas, periods, questions, capitalization) ---- */
 function formatSpeech(txt,code){
-  let s=String(txt||"").trim();
+  let s=String(txt||"").replace(/\s+/g," ").trim();
   if(!s)return"";
   if(code==="my"){
     s=s
       .replace(/\s*(ပုဒ်မ|ပုဒ်ကြီး)\s*/g,"။ ")
       .replace(/\s*(ပုဒ်ဖြတ်|ပုဒ်ကလေး)\s*/g,"၊ ")
       .replace(/\s*(မေးခွန်းသင်္ကေတ)\s*/g,"? ")
+      .replace(/([^\s။၊?!])\s+(ဒါပေမဲ့|ဒါပေမယ့်|ပြီးတော့|ထို့အပြင်|ဘာလို့လဲဆိုတော့|ဒါကြောင့်|သို့သော်)\s+/g,"$1၊ $2 ")
       .replace(/\s+/g," ").trim();
     const isMyQ=/(လား|မလဲ|သလဲ|ပါသလဲ|ဘာဆေး|ဘယ်လို|ဘယ်အချိန်|ဘယ်နှ|ဘာဖြစ်|ဟုတ်လား|ရမလဲ|ရသလဲ)[။?]?$/.test(s);
     if(isMyQ){
@@ -752,6 +737,7 @@ function formatSpeech(txt,code){
       .replace(/\b(comma|virgule|үтір)\b/gi,",")
       .replace(/\b(question mark|point d'interrogation|сұрақ белгісі)\b/gi,"?")
       .replace(/\b(exclamation mark|exclamation point|point d'exclamation|леп белгісі)\b/gi,"!")
+      .replace(/([a-zA-ZÀ-ÿА-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]{3,})\s+(however|therefore|moreover|meanwhile|although|because|but|so|cependant|parce que|donc|mais|бірақ|сондықтан|өйткені)\b/gi,"$1, $2")
       .replace(/\s+([.,?!])/g,"$1")
       .replace(/\s+/g," ").trim();
     s=s.charAt(0).toUpperCase()+s.slice(1);
@@ -806,7 +792,10 @@ async function toggleMic(targetId){
     if(finalChunk){
       baseText=(baseText+formatSpeech(finalChunk,lang)+" ");
     }
-    el.value=(baseText+interimChunk).trimStart();
+    const preview=interimChunk
+      ?(lang==="my"?interimChunk:interimChunk.charAt(0).toUpperCase()+interimChunk.slice(1))
+      :"";
+    el.value=(baseText+preview).trimStart();
     if(targetId==="f-sym")form.sym=el.value;
     if(targetId==="fb-txt")fbForm.comment=el.value;
   };
@@ -949,16 +938,6 @@ document.addEventListener("click",async e=>{
   else if(b.dataset.r){stopMic();role=b.dataset.r;view();refresh().then(view);}
   else if(b.dataset.t){stopMic();tab=b.dataset.t;view();refresh().then(view);}
   else if(b.dataset.mic){toggleMic(b.dataset.mic);}
-  else if(b.dataset.punc){
-    const el=$(b.dataset.target||"f-sym");
-    if(el){
-      el.value=el.value.replace(/[။၊.,?!\s]+$/,"")+b.dataset.punc+" ";
-      if(el.id==="f-sym")form.sym=el.value;
-      if(el.id==="fb-txt")fbForm.comment=el.value;
-      baseText=el.value;
-      el.focus();
-    }
-  }
   else if(b.dataset.star){fbForm.rating=Number(b.dataset.star);view();}
   else if(b.id==="login-btn"){
     const q=$("login-q")?$("login-q").value:"";
@@ -984,8 +963,9 @@ document.addEventListener("click",async e=>{
   else if(b.dataset.reply){
     stopMic();
     await new Promise(res=>setTimeout(res,150));
-    const id=b.dataset.reply,dx=$("dx-"+id).value.trim(),rx=$("rx-"+id).value.trim();
-    if(!dx&&!rx)return;
+    const id=b.dataset.reply,rawDx=$("dx-"+id).value.trim(),rawRx=$("rx-"+id).value.trim();
+    if(!rawDx&&!rawRx)return;
+    const dx=formatSpeech(rawDx,lang),rx=formatSpeech(rawRx,lang);
     const dxAudio=recordedAudioMap["dx-"+id]||"",rxAudio=recordedAudioMap["rx-"+id]||"";
     try{
       await patch(id,{status:"prescribed",dx,rx,dxAudio,rxAudio,by:me()});
